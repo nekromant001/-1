@@ -1,0 +1,505 @@
+using System;
+using System.Collections.Generic;
+
+public class Anagram
+{
+    private readonly string _baseWordLower;
+    private readonly string _sortedBaseWord;
+
+    public Anagram(string baseWord)
+    {
+        _baseWordLower = baseWord.ToLowerInvariant();
+        _sortedBaseWord = SortLetters(_baseWordLower);
+    }
+
+    public string[] FindAnagrams(string[] potentialMatches)
+    {
+        var matches = new List<string>();
+
+        foreach (string candidate in potentialMatches)
+        {
+            string candidateLower = candidate.ToLowerInvariant();
+
+            // A word is not its own anagram, and anagrams must have the same length
+            if (candidateLower == _baseWordLower || candidateLower.Length != _baseWordLower.Length)
+            {
+                continue;
+            }
+
+            if (SortLetters(candidateLower) == _sortedBaseWord)
+            {
+                matches.Add(candidate);
+            }
+        }
+
+        return matches.ToArray();
+    }
+
+    private static string SortLetters(string word)
+    {
+        char[] chars = word.ToCharArray();
+        Array.Sort(chars);
+        return new string(chars);
+    }
+}
+
+
+
+
+
+using System;
+
+public class Clock : IEquatable<Clock>
+{
+    private const int MinutesPerHour = 60;
+    private const int MinutesPerDay = 24 * MinutesPerHour;
+
+    private readonly int _totalMinutes;
+
+    public int Hours => _totalMinutes / MinutesPerHour;
+    public int Minutes => _totalMinutes % MinutesPerHour;
+
+    public Clock(int hours, int minutes)
+    {
+        int rawMinutes = hours * MinutesPerHour + minutes;
+        _totalMinutes = ((rawMinutes % MinutesPerDay) + MinutesPerDay) % MinutesPerDay;
+    }
+
+    public Clock Add(int minutesToAdd) => new Clock(0, _totalMinutes + minutesToAdd);
+
+    public Clock Subtract(int minutesToSubtract) => new Clock(0, _totalMinutes - minutesToSubtract);
+
+    public override string ToString() => $"{Hours:D2}:{Minutes:D2}";
+
+    public bool Equals(Clock? other) =>
+        other is not null && _totalMinutes == other._totalMinutes;
+
+    public override bool Equals(object? obj) =>
+        obj is Clock other && Equals(other);
+
+    public override int GetHashCode() => _totalMinutes.GetHashCode();
+
+    public static bool operator ==(Clock? left, Clock? right) => Equals(left, right);
+
+    public static bool operator !=(Clock? left, Clock? right) => !Equals(left, right);
+}
+
+
+
+
+using System;
+
+public class CircularBuffer<T>
+{
+    private readonly T[] _buffer;
+    private int _head;
+    private int _tail;
+    private int _count;
+
+    public CircularBuffer(int capacity)
+    {
+        if (capacity <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be greater than zero.");
+        }
+
+        _buffer = new T[capacity];
+        _head = 0;
+        _tail = 0;
+        _count = 0;
+    }
+
+    public T Read()
+    {
+        if (_count == 0)
+        {
+            throw new InvalidOperationException("Cannot read from an empty buffer.");
+        }
+
+        T value = _buffer[_head];
+        _buffer[_head] = default!;
+        _head = (_head + 1) % _buffer.Length;
+        _count--;
+
+        return value;
+    }
+
+    public void Write(T value)
+    {
+        if (_count == _buffer.Length)
+        {
+            throw new InvalidOperationException("Cannot write to a full buffer.");
+        }
+
+        _buffer[_tail] = value;
+        _tail = (_tail + 1) % _buffer.Length;
+        _count++;
+    }
+
+    public void Overwrite(T value)
+    {
+        if (_count == _buffer.Length)
+        {
+            _buffer[_tail] = value;
+            _tail = (_tail + 1) % _buffer.Length;
+            _head = (_head + 1) % _buffer.Length;
+        }
+        else
+        {
+            Write(value);
+        }
+    }
+
+    public void Clear()
+    {
+        Array.Clear(_buffer, 0, _buffer.Length);
+        _head = 0;
+        _tail = 0;
+        _count = 0;
+    }
+}
+
+
+
+
+
+using System;
+using System.Collections.Generic;
+
+public static class VariableLengthQuantity
+{
+    private const uint ContinuationBit = 0x80u;     // 1000_0000
+    private const uint SevenBitMask = 0x7Fu;        // 0111_1111
+    private const uint OverflowMask = 0xFE00_0000u; // Top 7 bits of a 32-bit uint
+
+    public static uint[] Encode(uint[] numbers)
+    {
+        var encoded = new List<uint>();
+
+        foreach (uint number in numbers)
+        {
+            var chunks = new List<uint>();
+            uint remaining = number;
+
+            // Last byte in the sequence has bit #7 cleared
+            chunks.Add(remaining & SevenBitMask);
+            remaining >>= 7;
+
+            // All preceding bytes have bit #7 set
+            while (remaining > 0)
+            {
+                chunks.Add((remaining & SevenBitMask) | ContinuationBit);
+                remaining >>= 7;
+            }
+
+            chunks.Reverse();
+            encoded.AddRange(chunks);
+        }
+
+        return encoded.ToArray();
+    }
+
+    public static uint[] Decode(uint[] bytes)
+    {
+        var decoded = new List<uint>();
+        uint current = 0;
+        bool inSequence = false;
+
+        foreach (uint b in bytes)
+        {
+            if ((current & OverflowMask) != 0)
+            {
+                throw new InvalidOperationException("Value overflows a 32-bit unsigned integer.");
+            }
+
+            current = (current << 7) | (b & SevenBitMask);
+            inSequence = true;
+
+            if ((b & ContinuationBit) == 0)
+            {
+                decoded.Add(current);
+                current = 0;
+                inSequence = false;
+            }
+        }
+
+        if (inSequence)
+        {
+            throw new InvalidOperationException("Incomplete VLQ sequence.");
+        }
+
+        return decoded.ToArray();
+    }
+}
+
+
+
+
+
+using System.Text;
+
+public static class RotationalCipher
+{
+    private const int AlphabetLength = 26;
+
+    public static string Rotate(string text, int shiftKey)
+    {
+        int shift = ((shiftKey % AlphabetLength) + AlphabetLength) % AlphabetLength;
+        var result = new StringBuilder(text.Length);
+
+        foreach (char c in text)
+        {
+            if (c >= 'a' && c <= 'z')
+            {
+                result.Append((char)('a' + (c - 'a' + shift) % AlphabetLength));
+            }
+            else if (c >= 'A' && c <= 'Z')
+            {
+                result.Append((char)('A' + (c - 'A' + shift) % AlphabetLength));
+            }
+            else
+            {
+                result.Append(c);
+            }
+        }
+
+        return result.ToString();
+    }
+}
+
+
+
+
+
+
+
+
+using System.Collections.Generic;
+using System.Linq;
+
+public static class Dominoes
+{
+    public static bool CanChain(IEnumerable<(int, int)> dominoes)
+    {
+        var stones = dominoes.ToList();
+        if (stones.Count == 0)
+        {
+            return true;
+        }
+
+        var adjacency = new Dictionary<int, List<int>>();
+        var degrees = new Dictionary<int, int>();
+
+        foreach (var (a, b) in stones)
+        {
+            if (!adjacency.ContainsKey(a)) adjacency[a] = new List<int>();
+            if (!adjacency.ContainsKey(b)) adjacency[b] = new List<int>();
+
+            adjacency[a].Add(b);
+            adjacency[b].Add(a);
+
+            degrees[a] = degrees.GetValueOrDefault(a) + 1;
+            degrees[b] = degrees.GetValueOrDefault(b) + 1;
+        }
+
+        // Every dot value must appear an even number of times
+        if (degrees.Values.Any(degree => degree % 2 != 0))
+        {
+            return false;
+        }
+
+        // All dot values must be connected in a single component
+        var visited = new HashSet<int>();
+        var queue = new Queue<int>();
+
+        int start = stones[0].Item1;
+        visited.Add(start);
+        queue.Enqueue(start);
+
+        while (queue.Count > 0)
+        {
+            int current = queue.Dequeue();
+            foreach (int neighbor in adjacency[current])
+            {
+                if (visited.Add(neighbor))
+                {
+                    queue.Enqueue(neighbor);
+                }
+            }
+        }
+
+        return visited.Count == adjacency.Count;
+    }
+}
+
+
+
+
+
+
+
+
+
+using System;
+using System.Text;
+
+public static class Acronym
+{
+    public static string Abbreviate(string phrase)
+    {
+        var acronym = new StringBuilder();
+        string[] words = phrase.Split(
+            new[] { ' ', '\t', '\r', '\n', '-' },
+            StringSplitOptions.RemoveEmptyEntries);
+
+        foreach (string word in words)
+        {
+            foreach (char c in word)
+            {
+                if (char.IsLetter(c))
+                {
+                    acronym.Append(char.ToUpperInvariant(c));
+                    break;
+                }
+            }
+        }
+
+        return acronym.ToString();
+    }
+}
+\
+
+
+
+
+
+
+using System.Linq;
+
+public static class Bob
+{
+    public static string Response(string statement)
+    {
+        if (string.IsNullOrWhiteSpace(statement))
+        {
+            return "Fine. Be that way!";
+        }
+
+        string trimmed = statement.Trim();
+        bool isQuestion = trimmed.EndsWith('?');
+        bool hasLetters = trimmed.Any(char.IsLetter);
+        bool isYelling = hasLetters && trimmed.Where(char.IsLetter).All(char.IsUpper);
+
+        if (isYelling && isQuestion)
+        {
+            return "Calm down, I know what I'm doing!";
+        }
+
+        if (isYelling)
+        {
+            return "Whoa, chill out!";
+        }
+
+        if (isQuestion)
+        {
+            return "Sure.";
+        }
+
+        return "Whatever.";
+    }
+}
+
+
+
+
+
+
+using System.Collections.Generic;
+
+public static class MatchingBrackets
+{
+    public static bool IsPaired(string input)
+    {
+        var expectedClosing = new Stack<char>();
+
+        foreach (char c in input)
+        {
+            switch (c)
+            {
+                case '(':
+                    expectedClosing.Push(')');
+                    break;
+                case '[':
+                    expectedClosing.Push(']');
+                    break;
+                case '{':
+                    expectedClosing.Push('}');
+                    break;
+                case ')':
+                case ']':
+                case '}':
+                    if (expectedClosing.Count == 0 || expectedClosing.Pop() != c)
+                    {
+                        return false;
+                    }
+                    break;
+            }
+        }
+
+        return expectedClosing.Count == 0;
+    }
+}
+
+
+
+
+
+
+
+public class SpiralMatrix
+{
+    public static int[,] GetMatrix(int size)
+    {
+        var matrix = new int[size, size];
+        int top = 0;
+        int bottom = size - 1;
+        int left = 0;
+        int right = size - 1;
+        int value = 1;
+
+        while (top <= bottom && left <= right)
+        {
+            for (int col = left; col <= right; col++)
+            {
+                matrix[top, col] = value++;
+            }
+            top++;
+
+            for (int row = top; row <= bottom; row++)
+            {
+                matrix[row, right] = value++;
+            }
+            right--;
+
+            if (top <= bottom)
+            {
+                for (int col = right; col >= left; col--)
+                {
+                    matrix[bottom, col] = value++;
+                }
+                bottom--;
+            }
+
+            if (left <= right)
+            {
+                for (int row = bottom; row >= top; row--)
+                {
+                    matrix[row, left] = value++;
+                }
+                left++;
+            }
+        }
+
+        return matrix;
+    }
+}
